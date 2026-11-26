@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tenant-aws
+  labels:
+    tenant-id: tenant-a
+    cloud-profile: aws-simulated
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tenant-azure
+  labels:
+    tenant-id: tenant-b
+    cloud-profile: azure-simulated
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tenant-gcp
+  labels:
+    tenant-id: tenant-c
+    cloud-profile: gcp-simulated
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: security-system
+  labels:
+    purpose: project170-security

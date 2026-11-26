@@ -1,0 +1,28 @@
+:root {
+  --color-gold: #F3BF49;
+  --gold-rgb: 243, 191, 73;
+  --color-charcoal: #171717;
+  --charcoal-rgb: 23, 23, 23;
+  --color-purple: #A78BFA;
+  --bg-primary: #171717;
+  --bg-secondary: #292929;
+  --bg-card: #404040;
+  --bg-card-hover: #4a4a4a;
+  --border-color: #595959;
+  --border-highlight: var(--color-gold);
+  --text-main: #f8fafc;
+  --text-muted: #d0d0d0;
+  --text-dim: #a3a3a3;
+  --tenant-aws: #F4C95D;
+  --tenant-azure: #5BC0EB;
+  --tenant-gcp: #A78BFA;
+  --accent-cyan: var(--tenant-azure);
+  --accent-blue: var(--tenant-azure);
+  --accent-green: #ffffff;
+  --accent-amber: var(--color-gold);
+  --accent-red: #FF0038;
+  --accent-purple: var(--tenant-gcp);
+  --accent-purple-dark: #ffffff;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

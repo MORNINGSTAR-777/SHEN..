@@ -1,0 +1,27 @@
+# Helm values for Falco Operator (v0.14.0)
+# This file configures the Falco Operator to watch all namespaces and forward events to Falcosidekick.
+# The webhook URL points to the SHEN backend API.
+
+enabled: true
+
+# Namespace where Falco will run (we use "falco-system")
+namespace: falco-system
+
+# Image tag (pinned)
+image:
+  tag: "0.14.0"
+
+# Enable Falcosidekick integration
+falcosidekick:
+  enabled: true
+  image:
+    tag: "0.9.0"
+  # Configure the sidekick to forward to our backend's /falco endpoint
+  webhook:
+    enabled: true
+    url: "http://host.docker.internal:8000/falco"
+    # If using minikube, host.docker.internal resolves to the host machine.
+
+# RBAC settings – default is sufficient for a local dev cluster.
+rbac:
+  create: true

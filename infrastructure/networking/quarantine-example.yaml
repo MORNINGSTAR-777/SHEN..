@@ -1,0 +1,17 @@
+# Example quarantine policy. Apply only after reviewing all policies that
+# select this workload. Kubernetes NetworkPolicies are additive: an existing
+# allow policy may still permit traffic. Test enforcement in the isolated lab.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: project170-quarantine
+  namespace: tenant-aws
+spec:
+  podSelector:
+    matchLabels:
+      security.project170/quarantine: "true"
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress: []

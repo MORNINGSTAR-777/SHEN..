@@ -1,0 +1,5 @@
+# Heavy research & standalone simulation dependencies (Flower, PyTorch)
+# These are kept available for deep local research & standalone benchmarks,
+# separated from the lean Vercel serverless runtime to stay under deployment size limits.
+torch>=2.2.0
+flwr[simulation]>=1.11.0

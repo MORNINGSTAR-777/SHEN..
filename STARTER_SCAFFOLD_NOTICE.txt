@@ -1,0 +1,2 @@
+This ZIP is a project blueprint and starter scaffold, not a completed, validated integrated application.
+The model training script expects your own labeled CSV data. Flower integration is described but must be generated/adapted using the current Flower quickstart. The event collector is an unauthenticated local-lab example and must not be exposed publicly. Falco/Falcosidekick payload formats and Kubernetes manifests must be validated against the versions installed on your machine. NetworkPolicy behavior must be tested in your own isolated cluster.

@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tenant-workload
+  namespace: tenant-aws
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tenant-workload
+  template:
+    metadata:
+      labels:
+        app: tenant-workload
+        tenant-id: tenant-a
+    spec:
+      containers:
+        - name: tenant-workload
+          image: project170-tenant-workload:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tenant-workload
+  namespace: tenant-aws
+spec:
+  selector:
+    app: tenant-workload
+  ports:
+    - port: 80
+      targetPort: 8000
