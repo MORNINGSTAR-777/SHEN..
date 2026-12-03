@@ -8,10 +8,6 @@
     "react-dashboard": {
       "root": "frontend/react-dashboard",
       "framework": "vite"
-    },
-    "tenant-app": {
-      "root": "workloads/tenant-app",
-      "framework": "fastapi"
     }
   },
   "rewrites": [
@@ -41,12 +37,6 @@
     },
     {
       "source": "/redoc",
-      "destination": {
-        "service": "app"
-      }
-    },
-    {
-      "source": "/ws/(.*)",
       "destination": {
         "service": "app"
       }

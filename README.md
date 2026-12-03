@@ -259,4 +259,6 @@ When importing your repository in Vercel:
   python -m database.migrate_to_postgres "postgresql://user:pass@host/dbname?sslmode=require"
   ```
 #   S H E N . .  
+ #   S H E N _ f i n a l  
+ #   S H E N _ f i n a l  
  

@@ -24,10 +24,16 @@ import "./style.css";
 // Use relative path for all same-origin API requests in production and via Vite proxy in development
 const API_BASE = "";
 
-const WS_BASE =
-  typeof window !== "undefined"
-    ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/simulation`
-    : "";
+// WebSocket is disabled by default on Vercel serverless; set VITE_WS_URL for an external WS host
+// or connect to local /ws/simulation when running on localhost.
+const WS_BASE = (() => {
+  const configured = import.meta.env.VITE_WS_URL?.trim();
+  if (configured) return configured;
+  if (typeof window === "undefined") return "";
+  const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  if (!isLocal) return "";
+  return `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/simulation`;
+})();
   
 const TENANT_COLORS: Record<string, string> = {
   T001: "var(--color-gold)",
@@ -378,8 +384,9 @@ export default function App() {
   const [selectedPolicyYaml, setSelectedPolicyYaml] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
-  // WebSocket Ref
+  // WebSocket Ref & connection state
   const wsRef = useRef<WebSocket | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
 
   useEffect(() => {
     if (
@@ -458,16 +465,27 @@ export default function App() {
     loadInitialData();
   }, []);
 
-  // Setup WebSocket connection
+  // Setup WebSocket connection when WS_BASE is configured (local dev or external VITE_WS_URL)
   useEffect(() => {
-    let ws: WebSocket;
+    if (!WS_BASE) return;
+
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | undefined;
+    let disposed = false;
+
     const connectWS = () => {
+      if (disposed) return;
       ws = new WebSocket(WS_BASE);
       wsRef.current = ws;
 
+      ws.onopen = () => {
+        if (!disposed) setWsConnected(true);
+      };
+
       ws.onclose = () => {
-        // Attempt reconnection after 3 seconds
-        setTimeout(connectWS, 3000);
+        if (disposed) return;
+        setWsConnected(false);
+        reconnectTimer = window.setTimeout(connectWS, 3000);
       };
 
       ws.onmessage = (event) => {
@@ -483,9 +501,33 @@ export default function App() {
     connectWS();
 
     return () => {
+      disposed = true;
+      setWsConnected(false);
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
       if (ws) ws.close();
     };
   }, []);
+
+  // Poll REST telemetry when simulation is running without an active WebSocket connection
+  useEffect(() => {
+    if (wsConnected || simState.status !== "running") return;
+
+    const pollTimer = window.setInterval(async () => {
+      try {
+        const statusRes = await fetch(`${API_BASE}/api/simulation/status`);
+        if (statusRes.ok) {
+          const statusData = await statusRes.json();
+          setSimState((prev) => ({ ...prev, ...statusData }));
+          if (statusData.stats) setStats(statusData.stats);
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+      loadInitialData();
+    }, 2000);
+
+    return () => window.clearInterval(pollTimer);
+  }, [wsConnected, simState.status]);
 
   const handleWebSocketMessage = (msg: { event_type: string; data: any }) => {
     const { event_type, data } = msg;
@@ -603,13 +645,24 @@ export default function App() {
   };
 
   // Simulation Controls Actions
+  const syncSimResponse = async (res: Response, refreshTelemetry = false) => {
+    if (res.ok) {
+      const nextState = await res.json();
+      setSimState((prev) => ({ ...prev, ...nextState }));
+    }
+    if (refreshTelemetry) {
+      await loadInitialData();
+    }
+  };
+
   const handleStartSim = async () => {
     try {
-      await fetch(`${API_BASE}/api/simulation/start`, {
+      const res = await fetch(`${API_BASE}/api/simulation/start`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: simMode, speed: simSpeed, max_events: 40 }),
       });
+      await syncSimResponse(res, !wsConnected);
     } catch (e) {
       console.error(e);
     }
@@ -617,7 +670,8 @@ export default function App() {
 
   const handlePauseSim = async () => {
     try {
-      await fetch(`${API_BASE}/api/simulation/pause`, { method: "POST" });
+      const res = await fetch(`${API_BASE}/api/simulation/pause`, { method: "POST" });
+      await syncSimResponse(res);
     } catch (e) {
       console.error(e);
     }
@@ -625,7 +679,8 @@ export default function App() {
 
   const handleResumeSim = async () => {
     try {
-      await fetch(`${API_BASE}/api/simulation/resume`, { method: "POST" });
+      const res = await fetch(`${API_BASE}/api/simulation/resume`, { method: "POST" });
+      await syncSimResponse(res);
     } catch (e) {
       console.error(e);
     }
@@ -633,7 +688,8 @@ export default function App() {
 
   const handleStopSim = async () => {
     try {
-      await fetch(`${API_BASE}/api/simulation/stop`, { method: "POST" });
+      const res = await fetch(`${API_BASE}/api/simulation/stop`, { method: "POST" });
+      await syncSimResponse(res, !wsConnected);
     } catch (e) {
       console.error(e);
     }
@@ -641,7 +697,8 @@ export default function App() {
 
   const handleResetSim = async () => {
     try {
-      await fetch(`${API_BASE}/api/simulation/reset`, { method: "POST" });
+      const res = await fetch(`${API_BASE}/api/simulation/reset`, { method: "POST" });
+      await syncSimResponse(res, !wsConnected);
     } catch (e) {
       console.error(e);
     }
@@ -650,11 +707,12 @@ export default function App() {
   const handleSpeedChange = async (speed: number) => {
     setSimSpeed(speed);
     try {
-      await fetch(`${API_BASE}/api/simulation/speed`, {
+      const res = await fetch(`${API_BASE}/api/simulation/speed`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ speed }),
       });
+      await syncSimResponse(res);
     } catch (e) {
       console.error(e);
     }
