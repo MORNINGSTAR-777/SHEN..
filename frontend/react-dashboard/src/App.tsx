@@ -161,36 +161,46 @@ const FEATURE_NAMES = [
   "File Access Indicator",
 ];
 
-type FlowIconType = "request" | "server" | "workload" | "sensor" | "processing" | "neural" | "intelligence";
+type FlowIconType = "tenant" | "sensor" | "features" | "neural" | "intelligence" | "policy" | "federated";
+
+const PIPELINE_STAGES: Array<{ id: string; icon: FlowIconType; name: string; sub: string }> = [
+  { id: "tenant_event", icon: "tenant", name: "CLOUD TENANTS", sub: "AWS · Azure · GCP" },
+  { id: "falco_sensor", icon: "sensor", name: "FALCO SENSOR", sub: "eBPF Runtime Probe" },
+  { id: "feature_extraction", icon: "features", name: "8-FEATURE VECTOR", sub: "Canonical Schema" },
+  { id: "neural_detection", icon: "neural", name: "THREATMLP", sub: "Neural Net (8→64→32→2)" },
+  { id: "cross_cloud_intelligence", icon: "intelligence", name: "CROSS-CLOUD INTEL", sub: "300s Window & MITRE" },
+  { id: "risk_enforcement", icon: "policy", name: "RISK & POLICY", sub: "0.5M + 0.3S + 0.2C" },
+  { id: "federated_learning", icon: "federated", name: "FEDERATED AVG", sub: "Weighted FedAvg" },
+];
 
 const ARCHITECTURE_TOUR_STEPS = [
   {
     title: "Cloud tenants",
-    description: "AWS, Azure, and GCP generate telemetry independently, keeping each tenant's raw events local.",
+    description: "AWS (T001), Azure (T002), and GCP (T003) generate runtime events independently, keeping each tenant's raw telemetry local.",
   },
   {
-    title: "Runtime monitoring",
-    description: "Falco eBPF probes observe container and kernel activity, then forward security events for analysis.",
+    title: "Falco collector & ingestion",
+    description: "Falco eBPF probe payloads and simulation events enter via /api/events/ingest and are normalized by monitoring/collector.py.",
   },
   {
-    title: "Feature extraction",
-    description: "Events are normalized into a consistent schema of eight features for the detection model.",
+    title: "Canonical 8-feature vector",
+    description: "Events are mapped into the fixed float32 8-feature schema aligned with ToN-IoT, CSE-CIC-IDS2018, and UNSW-NB15.",
   },
   {
-    title: "Threat classification",
-    description: "ThreatMLP evaluates the features and classifies activity to identify suspicious behavior.",
+    title: "ThreatMLP & explainability",
+    description: "ThreatNeuralNet / ThreatMLP (8 → 64 → 32 → 2, ReLU, Dropout 0.2, Adam) classifies Normal vs. Suspicious with feature attribution.",
   },
   {
-    title: "Federated learning",
-    description: "FedAvg combines tenant model updates into a shared model without pooling raw tenant data.",
+    title: "Weighted FedAvg",
+    description: "FederatedCoordinator aggregates tenant model weights only (W = Σ (n_k / N) W_k) without pooling raw tenant logs.",
   },
   {
-    title: "Cross-cloud risk analysis",
-    description: "The risk engine correlates signals across clouds in a sliding window and calculates a combined risk score.",
+    title: "Cross-cloud intel, MITRE & risk",
+    description: "Correlates sanitized signatures in a 300s sliding window, maps MITRE ATT&CK techniques, updates the Attack Graph, and scores R = 0.5M + 0.3S + 0.2C.",
   },
   {
-    title: "Approval and enforcement",
-    description: "An administrator reviews proposed Calico policies before adaptive isolation is applied, with rollback safeguards.",
+    title: "Admin approval & Calico policy",
+    description: "Proposes Calico NetworkPolicy isolation YAML gated by administrator Approve / Reject review in the SOC dashboard.",
   },
 ];
 
@@ -198,28 +208,7 @@ function FlowIcon({ type }: { type: FlowIconType }) {
   let graphic: React.ReactNode;
 
   switch (type) {
-    case "request":
-      graphic = (
-        <>
-          <circle cx="24" cy="24" r="16" />
-          <ellipse cx="24" cy="24" rx="7" ry="16" />
-          <path d="M9 18h30M8 24h32M9 30h30" />
-        </>
-      );
-      break;
-    case "server":
-      graphic = (
-        <>
-          <rect x="10" y="9" width="28" height="9" rx="2" />
-          <rect x="10" y="20" width="28" height="9" rx="2" />
-          <rect x="10" y="31" width="28" height="9" rx="2" />
-          <circle className="flow-icon-dot" cx="33" cy="13.5" r="1.5" />
-          <circle className="flow-icon-dot" cx="33" cy="24.5" r="1.5" />
-          <circle className="flow-icon-dot" cx="33" cy="35.5" r="1.5" />
-        </>
-      );
-      break;
-    case "workload":
+    case "tenant":
       graphic = (
         <>
           <path d="m24 7 15 8.5v17L24 41l-15-8.5v-17z" />
@@ -237,7 +226,7 @@ function FlowIcon({ type }: { type: FlowIconType }) {
         </>
       );
       break;
-    case "processing":
+    case "features":
       graphic = (
         <>
           <rect x="13" y="13" width="22" height="22" rx="4" />
@@ -269,6 +258,23 @@ function FlowIcon({ type }: { type: FlowIconType }) {
           <circle cx="38" cy="37" r="4" />
           <path className="flow-icon-center" d="m24 15 8 4.5v9L24 33l-8-4.5v-9z" />
           <circle className="flow-icon-dot" cx="24" cy="24" r="2" />
+        </>
+      );
+      break;
+    case "policy":
+      graphic = (
+        <>
+          <path d="M24 7 37 12v11c0 8.5-5.5 14.5-13 18-7.5-3.5-13-9.5-13-18V12z" />
+          <path d="m18 24 4 4 8-8" />
+        </>
+      );
+      break;
+    case "federated":
+      graphic = (
+        <>
+          <circle cx="24" cy="24" r="15" />
+          <ellipse cx="24" cy="24" rx="7" ry="15" />
+          <path d="M10 18h28M9 24h30M10 30h28" />
         </>
       );
       break;
@@ -387,6 +393,26 @@ export default function App() {
   // WebSocket Ref & connection state
   const wsRef = useRef<WebSocket | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const stageTimersRef = useRef<number[]>([]);
+
+  const clearStageTimers = () => {
+    stageTimersRef.current.forEach((id) => window.clearTimeout(id));
+    stageTimersRef.current = [];
+  };
+
+  const runStageSequence = (stages: string[], stepMs = 190) => {
+    clearStageTimers();
+    stages.forEach((stage, idx) => {
+      if (idx === 0) {
+        setActiveStage(stage);
+      } else {
+        const timerId = window.setTimeout(() => {
+          setActiveStage(stage);
+        }, idx * stepMs);
+        stageTimersRef.current.push(timerId);
+      }
+    });
+  };
 
   useEffect(() => {
     if (
@@ -448,7 +474,9 @@ export default function App() {
       if (Array.isArray(tenantsRes)) setTenants(tenantsRes);
       if (Array.isArray(alertsRes)) {
         setAlerts(alertsRes);
-        if (alertsRes.length > 0 && !selectedEvent) {
+        if (alertsRes.length === 0) {
+          setSelectedEvent(null);
+        } else if (!selectedEvent) {
           setSelectedEvent(alertsRes[0]);
         }
       }
@@ -508,9 +536,16 @@ export default function App() {
     };
   }, []);
 
-  // Poll REST telemetry when simulation is running without an active WebSocket connection
+  // Poll REST telemetry & animate flow stages when simulation is running without WebSocket
   useEffect(() => {
     if (wsConnected || simState.status !== "running") return;
+
+    let stageIdx = 0;
+    const stageOrder = PIPELINE_STAGES.slice(0, 6).map((s) => s.id);
+    const stageTimer = window.setInterval(() => {
+      setActiveStage(stageOrder[stageIdx % stageOrder.length]);
+      stageIdx += 1;
+    }, Math.max(180, Math.round(320 / Math.max(0.25, simSpeed))));
 
     const pollTimer = window.setInterval(async () => {
       try {
@@ -526,8 +561,11 @@ export default function App() {
       loadInitialData();
     }, 2000);
 
-    return () => window.clearInterval(pollTimer);
-  }, [wsConnected, simState.status]);
+    return () => {
+      window.clearInterval(stageTimer);
+      window.clearInterval(pollTimer);
+    };
+  }, [wsConnected, simState.status, simSpeed]);
 
   const handleWebSocketMessage = (msg: { event_type: string; data: any }) => {
     const { event_type, data } = msg;
@@ -546,11 +584,13 @@ export default function App() {
         normal_events: 0,
         suspicious_events: 0,
       }));
-      setActiveStage("request_generation");
+      setActiveStage("tenant_event");
     } else if (event_type === "cloud_request_generated") {
-      setActiveStage("virtual_server");
+      const stepMs = Math.max(90, Math.round(180 / Math.max(0.25, simSpeed)));
+      runStageSequence(["tenant_event", "falco_sensor", "feature_extraction"], stepMs);
     } else if (event_type === "detection_completed") {
-      setActiveStage("neural_detection");
+      const stepMs = Math.max(90, Math.round(180 / Math.max(0.25, simSpeed)));
+      runStageSequence(["neural_detection", "cross_cloud_intelligence", "risk_enforcement"], stepMs);
       const { result, tenant_state, stats: updatedStats } = data;
 
       if (updatedStats) setStats(updatedStats);
@@ -609,8 +649,10 @@ export default function App() {
       }
       setSimState((prev) => ({ ...prev, incidents_count: data.incidents_count || prev.incidents_count + 1 }));
     } else if (event_type === "federated_round_started") {
+      clearStageTimers();
       setActiveStage("federated_learning");
     } else if (event_type === "federated_round_completed") {
+      clearStageTimers();
       setActiveStage("idle");
       const newRound: FedRound = {
         round_id: data.round_id,
@@ -621,14 +663,18 @@ export default function App() {
       };
       setRounds((prev) => [...prev, newRound]);
     } else if (event_type === "simulation_paused") {
+      clearStageTimers();
       setSimState((prev) => ({ ...prev, status: "paused" }));
     } else if (event_type === "simulation_resumed") {
       setSimState((prev) => ({ ...prev, status: "running" }));
     } else if (event_type === "simulation_completed") {
+      clearStageTimers();
       setSimState((prev) => ({ ...prev, status: "completed" }));
       setActiveStage("idle");
+      setLiveIntelTrigger((prev) => prev + 1);
       loadInitialData();
     } else if (event_type === "simulation_reset") {
+      clearStageTimers();
       setSimState({
         session_id: null,
         mode: "attack_simulation",
@@ -640,6 +686,8 @@ export default function App() {
         incidents_count: 0,
       });
       setActiveStage("idle");
+      setSelectedEvent(null);
+      setLiveIntelTrigger((prev) => prev + 1);
       loadInitialData();
     }
   };
@@ -698,7 +746,10 @@ export default function App() {
   const handleResetSim = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/simulation/reset`, { method: "POST" });
-      await syncSimResponse(res, !wsConnected);
+      setSelectedEvent(null);
+      setActiveStage("idle");
+      setLiveIntelTrigger((prev) => prev + 1);
+      await syncSimResponse(res, true);
     } catch (e) {
       console.error(e);
     }
@@ -893,8 +944,6 @@ export default function App() {
             <a href="#ai-detection" className={activeSection === "ai-detection" ? "active" : ""} onClick={() => setActiveSection("ai-detection")}>AI Detection</a>
             <a href="#threat-intel" className={activeSection === "threat-intel" ? "active" : ""} onClick={() => setActiveSection("threat-intel")}>Threat Intelligence</a>
             <a href="#attack-graph" className={activeSection === "attack-graph" ? "active" : ""} onClick={() => setActiveSection("attack-graph")}>Attack Graph</a>
-            <a href="#intelligence" className={activeSection === "intelligence" ? "active" : ""} onClick={() => setActiveSection("intelligence")}>Cross-Cloud Intel</a>
-            <a href="#federated" className={activeSection === "federated" ? "active" : ""} onClick={() => setActiveSection("federated")}>Federated Learning</a>
             <a href="#analytics" className={activeSection === "analytics" ? "active" : ""} onClick={() => setActiveSection("analytics")}>Security Analytics</a>
             <a href="#reports" className={activeSection === "reports" ? "active" : ""} onClick={() => setActiveSection("reports")}>Reports</a>
             <a href="#architecture" className={activeSection === "architecture" ? "active" : ""} onClick={() => setActiveSection("architecture")}>Architecture</a>
@@ -1229,61 +1278,23 @@ export default function App() {
         {/* Animated Flow Visualization */}
         <div className="request-flow-canvas">
           <div className="flow-legend">
-            <span className="leg-item"><span className="leg-dot blue" /> Normal Request</span>
-            <span className="leg-item"><span className="leg-dot red" /> Suspicious Event</span>
-            <span className="leg-item"><span className="leg-dot purple" /> Federated Model Update</span>
-            <span className="leg-item"><span className="leg-dot green" /> Healthy State</span>
-            <span className="leg-item"><span className="leg-dot amber" /> Correlation Alert</span>
+            <span className="leg-item"><span className="leg-dot blue" /> Normal Event</span>
+            <span className="leg-item"><span className="leg-dot red" /> Suspicious Threat</span>
+            <span className="leg-item"><span className="leg-dot amber" /> Cross-Cloud Incident</span>
+            <span className="leg-item"><span className="leg-dot purple" /> Federated FedAvg</span>
           </div>
 
           <div className="flow-pipeline-nodes">
-            <div className={`flow-node ${activeStage === "request_generation" ? "active-glow" : ""}`}>
-              <div className="node-icon"><FlowIcon type="request" /></div>
-              <div className="node-name">REQUEST</div>
-              <div className="node-sub">Inbound Cloud Traffic</div>
-            </div>
-            <div className="flow-arrow">➔</div>
-
-            <div className={`flow-node ${activeStage === "virtual_server" ? "active-glow" : ""}`}>
-              <div className="node-icon"><FlowIcon type="server" /></div>
-              <div className="node-name">VIRTUAL SERVER</div>
-              <div className="node-sub">Compute Instances</div>
-            </div>
-            <div className="flow-arrow">➔</div>
-
-            <div className={`flow-node ${activeStage === "app_workload" ? "active-glow" : ""}`}>
-              <div className="node-icon"><FlowIcon type="workload" /></div>
-              <div className="node-name">APP WORKLOAD</div>
-              <div className="node-sub">Microservice Pods</div>
-            </div>
-            <div className="flow-arrow">➔</div>
-
-            <div className={`flow-node ${activeStage === "monitoring_sensor" ? "active-glow" : ""}`}>
-              <div className="node-icon"><FlowIcon type="sensor" /></div>
-              <div className="node-name">MONITORING SENSOR</div>
-              <div className="node-sub">Falco eBPF Kernel Probe</div>
-            </div>
-            <div className="flow-arrow">➔</div>
-
-            <div className={`flow-node ${activeStage === "event_processing" ? "active-glow" : ""}`}>
-              <div className="node-icon"><FlowIcon type="processing" /></div>
-              <div className="node-name">EVENT PROCESSING</div>
-              <div className="node-sub">8-Feature Normalizer</div>
-            </div>
-            <div className="flow-arrow">➔</div>
-
-            <div className={`flow-node ${activeStage === "neural_detection" ? "active-glow" : ""}`}>
-              <div className="node-icon"><FlowIcon type="neural" /></div>
-              <div className="node-name">NEURAL DETECTION</div>
-              <div className="node-sub">ThreatMLP (8-64-32-2)</div>
-            </div>
-            <div className="flow-arrow">➔</div>
-
-            <div className={`flow-node ${activeStage === "cross_cloud_intelligence" ? "active-glow" : ""}`}>
-              <div className="node-icon"><FlowIcon type="intelligence" /></div>
-              <div className="node-name">SHEN INTELLIGENCE</div>
-              <div className="node-sub">Correlation & FedAvg</div>
-            </div>
+            {PIPELINE_STAGES.map((stage, idx) => (
+              <React.Fragment key={stage.id}>
+                <div className={`flow-node ${activeStage === stage.id ? "active-glow" : ""}`}>
+                  <div className="node-icon"><FlowIcon type={stage.icon} /></div>
+                  <div className="node-name">{stage.name}</div>
+                  <div className="node-sub">{stage.sub}</div>
+                </div>
+                {idx < PIPELINE_STAGES.length - 1 && <div className="flow-arrow">➔</div>}
+              </React.Fragment>
+            ))}
           </div>
         </div>
       </section>
@@ -1715,57 +1726,57 @@ export default function App() {
             {/* Stage 1: Cloud Tenants */}
             <rect x="20" y="40" width="130" height="90" rx="8" className={`arch-box ${architectureTourStep === 0 ? "tour-active" : ""}`} />
             <text x="85" y="70" className="arch-title" textAnchor="middle">AWS T001</text>
-            <text x="85" y="90" className="arch-sub" textAnchor="middle">Simulated Tenant</text>
+            <text x="85" y="90" className="arch-sub" textAnchor="middle">tenant-aws</text>
             <text x="85" y="110" className="arch-sub" textAnchor="middle">Local Telemetry</text>
 
             <rect x="20" y="150" width="130" height="90" rx="8" className={`arch-box ${architectureTourStep === 0 ? "tour-active" : ""}`} />
             <text x="85" y="180" className="arch-title" textAnchor="middle">Azure T002</text>
-            <text x="85" y="200" className="arch-sub" textAnchor="middle">Simulated Tenant</text>
+            <text x="85" y="200" className="arch-sub" textAnchor="middle">tenant-azure</text>
             <text x="85" y="220" className="arch-sub" textAnchor="middle">Local Telemetry</text>
 
             <rect x="20" y="260" width="130" height="90" rx="8" className={`arch-box ${architectureTourStep === 0 ? "tour-active" : ""}`} />
             <text x="85" y="290" className="arch-title" textAnchor="middle">GCP T003</text>
-            <text x="85" y="310" className="arch-sub" textAnchor="middle">Simulated Tenant</text>
+            <text x="85" y="310" className="arch-sub" textAnchor="middle">tenant-gcp</text>
             <text x="85" y="330" className="arch-sub" textAnchor="middle">Local Telemetry</text>
 
-            {/* Stage 2: Monitoring & eBPF Probe */}
+            {/* Stage 2: Monitoring & Event Collector */}
             <rect x="180" y="140" width="120" height="110" rx="8" className={`arch-box ${architectureTourStep === 1 ? "tour-active" : ""}`} />
-            <text x="240" y="175" className="arch-title" textAnchor="middle">Falco eBPF</text>
-            <text x="240" y="195" className="arch-sub" textAnchor="middle">Kernel Probes</text>
-            <text x="240" y="215" className="arch-sub" textAnchor="middle">Falcosidekick</text>
+            <text x="240" y="175" className="arch-title" textAnchor="middle">Falco Collector</text>
+            <text x="240" y="195" className="arch-sub" textAnchor="middle">eBPF + Webhook</text>
+            <text x="240" y="215" className="arch-sub" textAnchor="middle">/api/events/ingest</text>
 
             {/* Stage 3: Normalization & Feature Extraction */}
             <rect x="330" y="140" width="130" height="110" rx="8" className={`arch-box ${architectureTourStep === 2 ? "tour-active" : ""}`} />
             <text x="395" y="170" className="arch-title" textAnchor="middle">Feature Extract</text>
-            <text x="395" y="190" className="arch-sub" textAnchor="middle">8 Canonical Inputs</text>
-            <text x="395" y="210" className="arch-sub" textAnchor="middle">Fixed Schema</text>
+            <text x="395" y="190" className="arch-sub" textAnchor="middle">8 float32 Inputs</text>
+            <text x="395" y="210" className="arch-sub" textAnchor="middle">ToN-IoT · CIC-IDS</text>
 
-            {/* Stage 4: Neural Network ThreatMLP */}
+            {/* Stage 4: Neural Network ThreatMLP / ThreatNeuralNet */}
             <rect x="490" y="130" width="140" height="130" rx="8" className={`arch-box highlight-box ${architectureTourStep === 3 ? "tour-active" : ""}`} />
             <text x="560" y="160" className="arch-title" textAnchor="middle">ThreatMLP</text>
             <text x="560" y="180" className="arch-sub" textAnchor="middle">8 → 64 → 32 → 2</text>
-            <text x="560" y="200" className="arch-sub" textAnchor="middle">ReLU + Dropout(0.2)</text>
-            <text x="560" y="220" className="arch-sub" textAnchor="middle">CrossEntropy Loss</text>
+            <text x="560" y="200" className="arch-sub" textAnchor="middle">ReLU · Dropout(0.2)</text>
+            <text x="560" y="220" className="arch-sub" textAnchor="middle">Feature Attribution</text>
 
             {/* Stage 5: Federated Learning Coordinator */}
             <rect x="490" y="310" width="140" height="100" rx="8" className={`arch-box fl-box ${architectureTourStep === 4 ? "tour-active" : ""}`} />
             <text x="560" y="340" className="arch-title" textAnchor="middle">FedAvg Coordinator</text>
-            <text x="560" y="360" className="arch-sub" textAnchor="middle">Weighted FedAvg</text>
+            <text x="560" y="360" className="arch-sub" textAnchor="middle">Weights Only (No Raw)</text>
             <text x="560" y="380" className="arch-formula" textAnchor="middle">W = Σ (n_k / N) W_k</text>
 
-            {/* Stage 6: Cross-Cloud Intelligence & Risk Engine */}
+            {/* Stage 6: Cross-Cloud Intelligence, MITRE & Risk Engine */}
             <rect x="660" y="130" width="140" height="130" rx="8" className={`arch-box ${architectureTourStep === 5 ? "tour-active" : ""}`} />
-            <text x="730" y="160" className="arch-title" textAnchor="middle">Risk Engine</text>
+            <text x="730" y="160" className="arch-title" textAnchor="middle">Risk &amp; Intel</text>
             <text x="730" y="180" className="arch-formula" textAnchor="middle">R = 0.5M + 0.3S + 0.2C</text>
-            <text x="730" y="200" className="arch-sub" textAnchor="middle">Cross-Cloud Intel</text>
-            <text x="730" y="220" className="arch-sub" textAnchor="middle">300s Sliding Window</text>
+            <text x="730" y="200" className="arch-sub" textAnchor="middle">300s Cross-Cloud</text>
+            <text x="730" y="220" className="arch-sub" textAnchor="middle">MITRE ATT&amp;CK · Graph</text>
 
             {/* Stage 7: Admin Approval & Adaptive Enforcement */}
             <rect x="830" y="130" width="140" height="130" rx="8" className={`arch-box ${architectureTourStep === 6 ? "tour-active" : ""}`} />
             <text x="900" y="160" className="arch-title" textAnchor="middle">Admin Approval</text>
             <text x="900" y="180" className="arch-sub" textAnchor="middle">Calico NetPolicy</text>
             <text x="900" y="200" className="arch-sub" textAnchor="middle">Adaptive Isolation</text>
-            <text x="900" y="220" className="arch-sub" textAnchor="middle">Rollback Safeguards</text>
+            <text x="900" y="220" className="arch-sub" textAnchor="middle">Approve / Reject Gate</text>
 
             {/* Connecting Lines */}
             <path d="M 150 85 L 180 180" className={`arch-path ${architectureTourStep === 0 ? "tour-path" : ""}`} />

@@ -93,8 +93,17 @@ export default function AttackGraphView({ apiBase, onSelectEvent, liveTrigger }:
       const res = await fetch(`${apiBase}/api/attack-graph?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setNodes(data.nodes || []);
+        const nextNodes = data.nodes || [];
+        setNodes(nextNodes);
         setEdges(data.edges || []);
+        if (
+          selectedIncidentId !== "none" &&
+          !nextNodes.some((n: GraphNode) => n.id === `incident:${selectedIncidentId}`)
+        ) {
+          setSelectedIncidentId("none");
+          setAttackPath(null);
+          setViewMode("topology");
+        }
       }
     } catch (err) {
       console.error("Failed to load Attack Graph topology", err);
@@ -131,67 +140,108 @@ export default function AttackGraphView({ apiBase, onSelectEvent, liveTrigger }:
     }
   };
 
-  // Node Position Calculations for Organic SVG Layout
-  const layoutNodes = useMemo(() => {
+  // Clean Hierarchical Multi-Cloud Topology Layout
+  const { layoutNodes, svgWidth, svgHeight } = useMemo(() => {
     const positioned: Record<string, { x: number; y: number }> = {};
-    const width = 1100;
-    const height = 650;
-    const cx = width / 2;
-    const cy = height / 2;
-
-    // Anchor Clouds
-    positioned["tenant:T001"] = { x: 220, y: 120 };
-    positioned["tenant:T002"] = { x: 550, y: 100 };
-    positioned["tenant:T003"] = { x: 880, y: 120 };
-
-    // Group other nodes by tenant
-    const tenantGroups: Record<string, GraphNode[]> = { T001: [], T002: [], T003: [], other: [] };
-
-    nodes.forEach((n) => {
-      if (n.id.startsWith("tenant:")) return;
-      const tid = n.tenant_id || "other";
-      if (tenantGroups[tid]) {
-        tenantGroups[tid].push(n);
-      } else {
-        tenantGroups.other.push(n);
-      }
-    });
-
-    // Layout nodes under their tenant anchors
-    const anchorMap: Record<string, { x: number; y: number }> = {
-      T001: { x: 220, y: 120 },
-      T002: { x: 550, y: 100 },
-      T003: { x: 880, y: 120 },
+    const width = 1140;
+    const colCenters: Record<string, number> = {
+      T001: 195,
+      T002: 570,
+      T003: 945,
     };
 
-    Object.entries(tenantGroups).forEach(([tid, group]) => {
-      const anchor = anchorMap[tid] || { x: cx, y: cy };
-      const radius = 180;
-      group.forEach((node, idx) => {
-        const angle = (idx / Math.max(group.length, 1)) * Math.PI * 1.5 + Math.PI * 0.25;
-        const dist = 120 + (idx % 3) * 60;
+    const placeGrid = (items: GraphNode[], centerX: number, startY: number, maxCols = 4, dx = 82, dy = 72): number => {
+      if (items.length === 0) return startY;
+      items.forEach((node, idx) => {
+        const row = Math.floor(idx / maxCols);
+        const col = idx % maxCols;
+        const colsInRow = Math.min(maxCols, items.length - row * maxCols);
+        const rowWidth = (colsInRow - 1) * dx;
         positioned[node.id] = {
-          x: Math.max(50, Math.min(width - 50, anchor.x + Math.cos(angle) * dist)),
-          y: Math.max(80, Math.min(height - 60, anchor.y + Math.sin(angle) * dist)),
+          x: centerX - rowWidth / 2 + col * dx,
+          y: startY + row * dy,
         };
       });
+      const totalRows = Math.ceil(items.length / maxCols);
+      return startY + totalRows * dy;
+    };
+
+    // Tier 1: Cloud Tenant Anchors
+    positioned["tenant:T001"] = { x: colCenters.T001, y: 65 };
+    positioned["tenant:T002"] = { x: colCenters.T002, y: 65 };
+    positioned["tenant:T003"] = { x: colCenters.T003, y: 65 };
+
+    // Group per-tenant nodes by hierarchy tier
+    let maxTenantBottomY = 140;
+    (["T001", "T002", "T003"] as const).forEach((tid) => {
+      const cx = colCenters[tid];
+      const tenantNodes = nodes.filter(
+        (n) =>
+          !n.id.startsWith("tenant:") &&
+          n.type !== "incident" &&
+          n.type !== "attack_technique" &&
+          n.tenant_id === tid,
+      );
+
+      const workloadsAndIds = tenantNodes.filter((n) => n.type === "workload" || n.type === "identity");
+      const procsAndNet = tenantNodes.filter((n) => n.type === "process" || n.type === "network_endpoint");
+      const events = tenantNodes.filter((n) => n.type === "security_event");
+      const other = tenantNodes.filter(
+        (n) =>
+          !["workload", "identity", "process", "network_endpoint", "security_event"].includes(n.type),
+      );
+
+      let curY = 160;
+      if (workloadsAndIds.length > 0) {
+        curY = placeGrid(workloadsAndIds, cx, curY, 4, 82, 72) + 18;
+      }
+      if (procsAndNet.length > 0) {
+        curY = placeGrid(procsAndNet, cx, curY, 4, 82, 72) + 18;
+      }
+      if (events.length > 0) {
+        curY = placeGrid(events, cx, curY, 4, 78, 66) + 18;
+      }
+      if (other.length > 0) {
+        curY = placeGrid(other, cx, curY, 4, 82, 72) + 18;
+      }
+      if (curY > maxTenantBottomY) maxTenantBottomY = curY;
     });
 
-    // Incidents and Techniques positioned centrally
-    nodes
-      .filter((n) => n.type === "incident" || n.type === "attack_technique")
-      .forEach((n, idx) => {
-        positioned[n.id] = {
-          x: cx + (idx % 2 === 0 ? -120 : 120) * (Math.floor(idx / 2) + 1),
-          y: cy + 140 + (idx % 2) * 80,
-        };
-      });
+    // Any unassigned non-incident/non-technique nodes
+    const unassigned = nodes.filter(
+      (n) =>
+        !n.id.startsWith("tenant:") &&
+        n.type !== "incident" &&
+        n.type !== "attack_technique" &&
+        !["T001", "T002", "T003"].includes(n.tenant_id || ""),
+    );
+    if (unassigned.length > 0) {
+      maxTenantBottomY = placeGrid(unassigned, width / 2, maxTenantBottomY + 10, 6, 130, 72) + 18;
+    }
 
-    return nodes.map((n) => ({
-      ...n,
-      x: positioned[n.id]?.x ?? cx,
-      y: positioned[n.id]?.y ?? cy,
-    }));
+    // Tier 5: Correlated Incidents (centered)
+    const incidentNodes = nodes.filter((n) => n.type === "incident");
+    let bottomY = maxTenantBottomY + 24;
+    if (incidentNodes.length > 0) {
+      bottomY = placeGrid(incidentNodes, width / 2, bottomY, 6, 165, 80) + 20;
+    }
+
+    // Tier 6: MITRE ATT&CK Techniques (centered)
+    const techniqueNodes = nodes.filter((n) => n.type === "attack_technique");
+    if (techniqueNodes.length > 0) {
+      bottomY = placeGrid(techniqueNodes, width / 2, bottomY, 6, 165, 80) + 20;
+    }
+
+    const height = Math.max(620, bottomY + 45);
+    return {
+      svgWidth: width,
+      svgHeight: height,
+      layoutNodes: nodes.map((n) => ({
+        ...n,
+        x: positioned[n.id]?.x ?? width / 2,
+        y: positioned[n.id]?.y ?? height / 2,
+      })),
+    };
   }, [nodes]);
 
   // Pan & Zoom controls
@@ -357,7 +407,7 @@ export default function AttackGraphView({ apiBase, onSelectEvent, liveTrigger }:
             <svg
               ref={svgRef}
               className="graph-canvas-svg"
-              viewBox="0 0 1100 650"
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               onMouseDown={handleMouseDown}
               onMouseMove={handleMouseMove}
               onMouseUp={handleMouseUp}
@@ -387,6 +437,10 @@ export default function AttackGraphView({ apiBase, onSelectEvent, liveTrigger }:
               </defs>
 
               <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
+                {/* Subtle Cloud Column Dividers */}
+                <line x1="382" y1="25" x2="382" y2={svgHeight - 30} stroke="#ffffff" strokeOpacity="0.05" strokeDasharray="4 6" />
+                <line x1="758" y1="25" x2="758" y2={svgHeight - 30} stroke="#ffffff" strokeOpacity="0.05" strokeDasharray="4 6" />
+
                 {/* EDGES */}
                 {edges.map((edge) => {
                   const sourceNode = layoutNodes.find((n) => n.id === edge.source);
@@ -480,6 +534,7 @@ export default function AttackGraphView({ apiBase, onSelectEvent, liveTrigger }:
                       </text>
 
                       {/* Node Label Below */}
+                      <title>{node.label}</title>
                       <text
                         y={isTenant ? 34 : 26}
                         textAnchor="middle"
@@ -487,7 +542,11 @@ export default function AttackGraphView({ apiBase, onSelectEvent, liveTrigger }:
                         fill="#cbd5e1"
                         className="node-svg-label"
                       >
-                        {node.label.length > 22 ? `${node.label.slice(0, 22)}...` : node.label}
+                        {node.type === "security_event" && !isSelected
+                          ? (node.label.match(/#\d+/)?.[0] || node.label.slice(0, 12))
+                          : node.label.length > 20
+                            ? `${node.label.slice(0, 20)}...`
+                            : node.label}
                       </text>
                     </g>
                   );

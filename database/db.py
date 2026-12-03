@@ -1085,6 +1085,9 @@ def reset_simulation_state() -> None:
         cursor.execute("DELETE FROM incidents")
         cursor.execute("DELETE FROM response_actions")
         cursor.execute("DELETE FROM event_technique_mappings")
+        cursor.execute("DELETE FROM attack_graph_edges")
+        cursor.execute("DELETE FROM attack_graph_nodes")
+        cursor.execute("DELETE FROM simulation_sessions")
         conn.commit()
 
 

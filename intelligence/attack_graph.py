@@ -63,6 +63,12 @@ class AttackGraphEngine:
             },
         )
 
+    def reset(self) -> None:
+        """Clear all in-memory graph nodes and edges and re-seed baseline tenant anchors."""
+        self.nodes.clear()
+        self.edges.clear()
+        self._init_baseline_tenants()
+
     def upsert_node(self, node_id: str, node_type: str, label: str,
                     tenant_id: Optional[str] = None,
                     properties: Optional[dict[str, Any]] = None) -> dict[str, Any]:

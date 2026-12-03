@@ -730,7 +730,7 @@ body {
   width: 2rem;
   height: 2rem;
   color: var(--color-gold);
-  margin-bottom: 0.3rem;
+  margin: 0 auto 0.3rem;
   transform-origin: center;
   animation: node-active-pulse 2.8s ease-in-out infinite;
 }

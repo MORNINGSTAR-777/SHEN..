@@ -16,8 +16,9 @@ from simulation.websocket_manager import ws_manager
 from simulation.scenario_engine import scenario_engine
 from simulation.timeline import timeline
 from simulation.tenant_simulator import TenantSimulator
-from monitoring.collector import process_event_pipeline
+from monitoring.collector import process_event_pipeline, _recent_events_window
 from intelligence.attack_graph import attack_graph_engine
+from intelligence.cross_tenant import cross_tenant_coordinator
 from database.db import (
     get_stats,
     save_simulation_session,
@@ -58,6 +59,9 @@ class SimulationOrchestrator:
         for t in self.tenants.values():
             t.reset()
         reset_simulation_state()
+        attack_graph_engine.reset()
+        cross_tenant_coordinator.recent_events.clear()
+        _recent_events_window.clear()
 
         timeline.record(
             milestone_type="simulation_start",
@@ -123,6 +127,9 @@ class SimulationOrchestrator:
         for t in self.tenants.values():
             t.reset()
         reset_simulation_state()
+        attack_graph_engine.reset()
+        cross_tenant_coordinator.recent_events.clear()
+        _recent_events_window.clear()
         timeline.clear()
         await ws_manager.broadcast("simulation_reset", {})
         return state_manager.get_state()
